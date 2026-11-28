@@ -1,0 +1,88 @@
+services:
+  auth-service:
+    build:
+      context: .
+      args:
+        SERVICE: auth-service
+    env_file: .env
+    command: uvicorn main:app --host 0.0.0.0 --port 8001
+
+  offer-service:
+    build:
+      context: .
+      args:
+        SERVICE: offer-service
+    env_file: .env
+    command: uvicorn main:app --host 0.0.0.0 --port 8002
+
+  assignment-service:
+    build:
+      context: .
+      args:
+        SERVICE: assignment-service
+    env_file: .env
+    environment:
+      OFFER_URL: http://offer-service:8002
+    command: uvicorn main:app --host 0.0.0.0 --port 8003
+    depends_on:
+      - offer-service
+
+  followup-service:
+    build:
+      context: .
+      args:
+        SERVICE: followup-service
+    env_file: .env
+    environment:
+      ASSIGNMENT_URL: http://assignment-service:8003
+    command: uvicorn main:app --host 0.0.0.0 --port 8004
+    depends_on:
+      - assignment-service
+
+  grades-service:
+    build:
+      context: .
+      args:
+        SERVICE: grades-service
+    env_file: .env
+    environment:
+      AUTH_URL: http://auth-service:8001
+    command: uvicorn main:app --host 0.0.0.0 --port 8005
+    depends_on:
+      - auth-service
+
+  wellbeing-service:
+    build:
+      context: .
+      args:
+        SERVICE: wellbeing-service
+    env_file: .env
+    environment:
+      AUTH_URL: http://auth-service:8001
+    command: uvicorn main:app --host 0.0.0.0 --port 8006
+    depends_on:
+      - auth-service
+
+  api-gateway:
+    build:
+      context: .
+      args:
+        SERVICE: api-gateway
+    env_file: .env
+    environment:
+      AUTH_URL: http://auth-service:8001
+      OFFER_URL: http://offer-service:8002
+      ASSIGNMENT_URL: http://assignment-service:8003
+      FOLLOWUP_URL: http://followup-service:8004
+      GRADES_URL: http://grades-service:8005
+      WELLBEING_URL: http://wellbeing-service:8006
+    command: uvicorn main:app --host 0.0.0.0 --port 8000
+    ports:
+      - "8000:8000"
+    depends_on:
+      - auth-service
+      - offer-service
+      - assignment-service
+      - followup-service
+      - grades-service
+      - wellbeing-service

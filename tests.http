@@ -1,0 +1,353 @@
+@gw = http://localhost:8000
+
+### 1. Login étudiant
+# @name loginStudent
+POST {{gw}}/auth/login
+Content-Type: application/json
+
+{"email":"etu@isi.tn","password":"Passw0rd!"}
+
+### 2. Login entreprise
+# @name loginCompany
+POST {{gw}}/auth/login
+Content-Type: application/json
+
+{"email":"rh@acme.tn","password":"Passw0rd!"}
+
+### 3. Login admin
+# @name loginAdmin
+POST {{gw}}/auth/login
+Content-Type: application/json
+
+{"email":"admin@isi.tn","password":"Admin1234!"}
+
+### 4. Login encadrant
+# @name loginSup
+POST {{gw}}/auth/login
+Content-Type: application/json
+
+{"email":"enc@isi.tn","password":"Passw0rd!"}
+
+###
+@tStudent = {{loginStudent.response.body.access_token}}
+@tCompany = {{loginCompany.response.body.access_token}}
+@tAdmin = {{loginAdmin.response.body.access_token}}
+@tSup = {{loginSup.response.body.access_token}}
+
+### 5. L'entreprise publie une offre
+# @name createOffer
+POST {{gw}}/offers
+Authorization: Bearer {{tCompany}}
+Content-Type: application/json
+
+{"title":"PFE via gateway","description":"Test de bout en bout","type":"pfe","company":"ACME","location":"Tunis","duration_weeks":24,"skills":["Python","Docker"]}
+
+###
+@offerId = {{createOffer.response.body.id}}
+
+### 6. L'étudiant consulte les offres
+GET {{gw}}/offers?type=pfe&skill=Python
+Authorization: Bearer {{tStudent}}
+
+### 7. L'étudiant postule
+# @name apply
+POST {{gw}}/applications
+Authorization: Bearer {{tStudent}}
+Content-Type: application/json
+
+{"offer_id":"{{offerId}}","motivation":"Très motivé"}
+
+###
+@appId = {{apply.response.body.id}}
+
+### 8. L'entreprise accepte
+# @name decide
+PATCH {{gw}}/applications/{{appId}}/decision
+Authorization: Bearer {{tCompany}}
+Content-Type: application/json
+
+{"decision":"accepted"}
+
+###
+@assignId = {{decide.response.body.id}}
+
+### 9. L'admin liste les encadrants (copiez l'id de enc@isi.tn)
+GET {{gw}}/auth/users?role=supervisor
+Authorization: Bearer {{tAdmin}}
+
+### 10. L'admin assigne l'encadrant (remplacez ID_ENCADRANT)
+PATCH {{gw}}/assignments/{{assignId}}/supervisor
+Authorization: Bearer {{tAdmin}}
+Content-Type: application/json
+
+{"supervisor_id":"ID_ENCADRANT"}
+
+### 11. L'étudiant ajoute une entrée de suivi
+# @name addEntry
+POST {{gw}}/followups
+Authorization: Bearer {{tStudent}}
+Content-Type: application/json
+
+{"assignment_id":"{{assignId}}","kind":"journal","title":"Semaine 1","content":"Mise en place de l'environnement"}
+
+###
+@fuId = {{addEntry.response.body.id}}
+
+### 12. L'encadrant donne son feedback
+PATCH {{gw}}/followups/{{fuId}}/feedback
+Authorization: Bearer {{tSup}}
+Content-Type: application/json
+
+{"comment":"Bon départ","grade":15}
+
+### 13. Vérifier que l'offre est passée à "filled"
+GET {{gw}}/offers/{{offerId}}
+Authorization: Bearer {{tStudent}}
+
+
+### A. Sans token : 403 (ou 401)
+POST {{gw}}/offers
+Content-Type: application/json
+
+{"title":"x","description":"x","type":"pfe","company":"x","location":"x","duration_weeks":1}
+
+### B. Étudiant qui crée une offre : 403
+POST {{gw}}/offers
+Authorization: Bearer {{tStudent}}
+Content-Type: application/json
+
+{"title":"x","description":"x","type":"pfe","company":"x","location":"x","duration_weeks":1}
+
+### C. Route interne bloquée par la gateway : 404
+PATCH {{gw}}/internal/offers/{{offerId}}/status
+Content-Type: application/json
+X-Service-Key: peu-importe
+
+{"status":"open"}
+
+### D. Route inconnue : 404
+GET {{gw}}/n-importe-quoi
+
+### E0. Inscription d'un second étudiant (201, ou 409 si déjà fait)
+POST {{gw}}/auth/register
+Content-Type: application/json
+
+{"email":"etu2@isi.tn","password":"Passw0rd!","full_name":"Étudiant Deux","role":"student"}
+
+### E0b. Login du second étudiant
+# @name loginStudent2
+POST {{gw}}/auth/login
+Content-Type: application/json
+
+{"email":"etu2@isi.tn","password":"Passw0rd!"}
+
+###
+@tStudent2 = {{loginStudent2.response.body.access_token}}
+
+### E1. Sans token : 401
+POST {{gw}}/offers
+Content-Type: application/json
+
+{"title":"x","description":"x","type":"pfe","company":"x","location":"x","duration_weeks":1}
+
+### E2. Un étudiant crée une offre : 403
+POST {{gw}}/offers
+Authorization: Bearer {{tStudent}}
+Content-Type: application/json
+
+{"title":"x","description":"x","type":"pfe","company":"x","location":"x","duration_weeks":1}
+
+### E3a. L'entreprise crée une offre pour les tests d'erreur : 201
+# @name errOffer
+POST {{gw}}/offers
+Authorization: Bearer {{tCompany}}
+Content-Type: application/json
+
+{"title":"Offre test erreurs","description":"Pour la démo","type":"pfe","company":"ACME","location":"Tunis","duration_weeks":12,"skills":["Python"]}
+
+###
+@errOfferId = {{errOffer.response.body.id}}
+
+### E3b. L'étudiant postule : 201
+# @name errApply
+POST {{gw}}/applications
+Authorization: Bearer {{tStudent}}
+Content-Type: application/json
+
+{"offer_id":"{{errOfferId}}","motivation":"Première candidature"}
+
+###
+@errAppId = {{errApply.response.body.id}}
+
+### E3c. Il postule une seconde fois : 409 (déjà postulé)
+POST {{gw}}/applications
+Authorization: Bearer {{tStudent}}
+Content-Type: application/json
+
+{"offer_id":"{{errOfferId}}","motivation":"Doublon"}
+
+### E4a. L'entreprise accepte : 200, l'offre passe à "filled"
+# @name errDecide
+PATCH {{gw}}/applications/{{errAppId}}/decision
+Authorization: Bearer {{tCompany}}
+Content-Type: application/json
+
+{"decision":"accepted"}
+
+###
+@errAssignId = {{errDecide.response.body.id}}
+
+### E4b. Le second étudiant postule à l'offre pourvue : 409 (plus ouverte)
+POST {{gw}}/applications
+Authorization: Bearer {{tStudent2}}
+Content-Type: application/json
+
+{"offer_id":"{{errOfferId}}","motivation":"Trop tard"}
+
+### E5a. Le second étudiant lit l'affectation d'un autre : 403
+GET {{gw}}/assignments/{{errAssignId}}
+Authorization: Bearer {{tStudent2}}
+
+### E5b. Il lit le suivi de cette affectation : 403
+GET {{gw}}/followups?assignment_id={{errAssignId}}
+Authorization: Bearer {{tStudent2}}
+
+### E6. Note hors limites : 422
+POST {{gw}}/followups
+Authorization: Bearer {{tStudent}}
+Content-Type: application/json
+
+{"assignment_id":"{{errAssignId}}","kind":"journal","title":"Test","content":"ok"}
+
+###
+PATCH {{gw}}/followups/IDENTIFIANT_QUELCONQUE/feedback
+Authorization: Bearer {{tSup}}
+Content-Type: application/json
+
+{"comment":"Note impossible","grade":25}
+
+### E7. Token falsifié : 401
+GET {{gw}}/auth/me
+Authorization: Bearer abc.def.ghi
+
+### E8. Route interne inaccessible via la gateway : 404
+PATCH {{gw}}/internal/offers/{{errOfferId}}/status
+Content-Type: application/json
+X-Service-Key: peu-importe
+
+{"status":"open"}
+### G0. Créer l'enseignant (201, ou 409 s'il existe déjà)
+POST {{gw}}/auth/register
+Content-Type: application/json
+
+{"email":"prof@isi.tn","password":"Passw0rd!","full_name":"Professeur Test","role":"teacher"}
+### G1. Login enseignant
+# @name loginTeacher
+POST {{gw}}/auth/login
+Content-Type: application/json
+
+{"email":"prof@isi.tn","password":"Passw0rd!"}
+
+###
+@tTeacher = {{loginTeacher.response.body.access_token}}
+
+### G2. Liste des matières : 200
+GET {{gw}}/grades/subjects
+Authorization: Bearer {{tTeacher}}
+
+### G3. Bulletin de l'étudiant : 200 (collez son id)
+GET {{gw}}/grades/report/6af22297fe9133b481f63038?semester=S5
+Authorization: Bearer {{tTeacher}}
+
+### G4. L'étudiant ne peut pas saisir une note : 403
+POST {{gw}}/grades
+Authorization: Bearer {{tStudent}}
+Content-Type: application/json
+
+{"student_id":"6af22297fe9133b481f63038","subject_id":"6afd9c0ca17b71fb413283ec","kind":"ds","value":12}
+### G5. Note DOS (ds) : 201
+POST {{gw}}/grades
+Authorization: Bearer {{tTeacher}}
+Content-Type: application/json
+
+{"student_id":"6af22297fe9133b481f63038","subject_id":"6afd9c0ca17b71fb413283ec","kind":"ds","value":14,"comment":"Bon travail"}
+
+### G6. Note DOS (examen) : 201
+POST {{gw}}/grades
+Authorization: Bearer {{tTeacher}}
+Content-Type: application/json
+
+{"student_id":"6af22297fe9133b481f63038","subject_id":"6afd9c0ca17b71fb413283ec","kind":"examen","value":16,"comment":"Très bien"}
+
+### G7. Note BD (ds) : 201
+POST {{gw}}/grades
+Authorization: Bearer {{tTeacher}}
+Content-Type: application/json
+
+{"student_id":"6af22297fe9133b481f63038","subject_id":"6afda5f7a17b71fb413283ee","kind":"ds","value":11,"comment":""}
+
+### G8. Note BD (examen) : 201
+# @name lastGrade
+POST {{gw}}/grades
+Authorization: Bearer {{tTeacher}}
+Content-Type: application/json
+
+{"student_id":"6af22297fe9133b481f63038","subject_id":"6afda5f7a17b71fb413283ee","kind":"examen","value":9,"comment":"À retravailler"}
+
+###
+@gradeId = {{lastGrade.response.body.id}}
+
+### G9. Statistiques DOS : 200, count 2, average 15
+GET {{gw}}/grades/subjects/6afd9c0ca17b71fb413283ec/stats
+Authorization: Bearer {{tTeacher}}
+
+### G10. Bulletin vu par l'enseignant : 200, moyenne 13.0, "Assez bien"
+GET {{gw}}/grades/report/6af22297fe9133b481f63038?semester=S5
+Authorization: Bearer {{tTeacher}}
+### G11. Ses notes : 200, 4 notes
+GET {{gw}}/grades/me
+Authorization: Bearer {{tStudent}}
+
+### G12. Son bulletin : 200, moyenne 13.0
+GET {{gw}}/grades/report/me?semester=S5
+Authorization: Bearer {{tStudent}}
+
+### G13. Le bulletin d'un autre via l'API enseignant : 403
+GET {{gw}}/grades/report/6af22297fe9133b481f63038
+Authorization: Bearer {{tStudent}}
+### G14. Note hors limites : 422
+POST {{gw}}/grades
+Authorization: Bearer {{tTeacher}}
+Content-Type: application/json
+
+{"student_id":"6af22297fe9133b481f63038","subject_id":"6afd9c0ca17b71fb413283ec","kind":"ds","value":25}
+
+### G15a. Récupérer l'id de l'enseignant
+# @name teacherMe
+GET {{gw}}/auth/me
+Authorization: Bearer {{tTeacher}}
+
+###
+@teacherId = {{teacherMe.response.body.sub}}
+
+### G15b. Étudiant inexistant (l'id est celui d'un enseignant) : 404
+POST {{gw}}/grades
+Authorization: Bearer {{tTeacher}}
+Content-Type: application/json
+
+{"student_id":"{{teacherId}}","subject_id":"6afd9c0ca17b71fb413283ec","kind":"ds","value":10}
+
+### G16. Matière en double : 409
+POST {{gw}}/grades/subjects
+Authorization: Bearer {{tTeacher}}
+Content-Type: application/json
+
+{"code":"DOS","name":"Doublon","coefficient":1,"semester":"S5"}
+
+### G17. Un enseignant supprime une matière : 403
+DELETE {{gw}}/grades/subjects/6afd9c0ca17b71fb413283ec
+Authorization: Bearer {{tTeacher}}
+
+### G18. L'admin supprime une matière qui a des notes : 409
+DELETE {{gw}}/grades/subjects/6afd9c0ca17b71fb413283ec
+Authorization: Bearer {{tAdmin}}
