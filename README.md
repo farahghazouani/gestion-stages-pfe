@@ -1,7 +1,7 @@
 # Système IDL-DOS : stages et PFE, notes, bien-être
 
 Projet du module Développement Orienté Service (DOS), 3 IDL, ISI.
-Équipe : Farah Ghazouani
+Équipe : Farah Ghazouani, Siwar Mrayhi et Safa Douma.
 
 Trois domaines métier s'appuient sur une même authentification et une même API Gateway :
 
