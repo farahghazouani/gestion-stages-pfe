@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="260" viewBox="0 0 1200 260" role="img" aria-label="IDL-DOS Campus : stages, notes et bien-être">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0E2A47">
+        <animate attributeName="stop-color" values="#0E2A47;#1D4F91;#0E2A47" dur="10s" repeatCount="indefinite"/>
+      </stop>
+      <stop offset="1" stop-color="#2B6CB0">
+        <animate attributeName="stop-color" values="#2B6CB0;#6D4AC4;#1F7A5A;#2B6CB0" dur="14s" repeatCount="indefinite"/>
+      </stop>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <style>
+      .t{font:800 58px 'Segoe UI',Inter,Helvetica,Arial,sans-serif;fill:#fff}
+      .s{font:500 23px 'Segoe UI',Inter,Helvetica,Arial,sans-serif;fill:#CFE0F5}
+      .r{font:600 21px 'Segoe UI',Inter,Helvetica,Arial,sans-serif;fill:#8EC5FF;opacity:0}
+      .r1{animation:cycle 9s infinite}
+      .r2{animation:cycle 9s 3s infinite}
+      .r3{animation:cycle 9s 6s infinite}
+      @keyframes cycle{0%{opacity:0;transform:translateY(12px)}4%,30%{opacity:1;transform:none}34%,100%{opacity:0;transform:translateY(-12px)}}
+      .float{animation:float 6s ease-in-out infinite}
+      .float2{animation:float 8s 1s ease-in-out infinite}
+      @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}
+      .cap{animation:bob 3.5s ease-in-out infinite;transform-origin:105px 120px}
+      @keyframes bob{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
+      .caret{animation:blink 1s steps(1) infinite}
+      @keyframes blink{50%{opacity:0}}
+    </style>
+  </defs>
+  <rect width="1200" height="260" rx="22" fill="url(#bg)"/>
+  <circle class="float" cx="1080" cy="40" r="140" fill="url(#glow)"/>
+  <circle class="float2" cx="980" cy="230" r="90" fill="url(#glow)"/>
+  <g opacity=".14" stroke="#fff" fill="none" stroke-width="2">
+    <path d="M760 200 L840 140 L930 175 L1010 95 L1100 120">
+      <animate attributeName="stroke-dasharray" values="0 800;800 0" dur="4s" repeatCount="indefinite"/>
+    </path>
+  </g>
+  <g class="cap"><text x="70" y="148" font-size="74">🎓</text></g>
+  <text class="t" x="180" y="118">IDL-DOS Campus</text>
+  <text class="s" x="182" y="158">Stages &amp; PFE · Notes &amp; bulletins · Bien-être &amp; carnet de santé</text>
+  <g transform="translate(182 205)">
+    <text class="r r1">▸ 7 microservices FastAPI derrière une API Gateway</text>
+    <text class="r r2">▸ JWT, 6 rôles et principe du moindre privilège</text>
+    <text class="r r3">▸ Une base MongoDB par service · Docker · tests CI</text>
+  </g>
+</svg>

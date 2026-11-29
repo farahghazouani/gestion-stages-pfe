@@ -1,75 +1,105 @@
+# Lancement : docker compose up -d --build
+#   - Gateway (API)   : http://localhost:8000
+#   - Console web     : http://localhost:8501
+# Sans fichier .env, une base MongoDB locale (conteneur « mongo ») est utilisée.
+# Pour MongoDB Atlas, renseigner MONGO_URI dans .env (modèle : .env.example).
+
+x-service: &service
+  build:
+    context: .
+  restart: unless-stopped
+  env_file:
+    - path: .env
+      required: false
+  depends_on:
+    mongo:
+      condition: service_healthy
+
+x-env: &env
+  MONGO_URI: ${MONGO_URI:-mongodb://mongo:27017}
+  JWT_SECRET: ${JWT_SECRET:-dev-secret-a-changer-en-production}
+  SERVICE_KEY: ${SERVICE_KEY:-dev-service-key-a-changer}
+
 services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   auth-service:
-    build:
-      context: .
-      args:
-        SERVICE: auth-service
-    env_file: .env
-    command: uvicorn main:app --host 0.0.0.0 --port 8001
+    <<: *service
+    build: { context: ., args: { SERVICE: auth-service } }
+    # crée le compte admin puis démarre le service
+    command: sh -c "python seed_admin.py && uvicorn main:app --host 0.0.0.0 --port 8001"
+    healthcheck: &health
+      test: ["CMD", "python", "-c", "import urllib.request,os;urllib.request.urlopen(f'http://localhost:{os.environ[\"PORT\"]}/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    environment:
+      <<: *env
+      PORT: "8001"
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin1234!}
 
   offer-service:
-    build:
-      context: .
-      args:
-        SERVICE: offer-service
-    env_file: .env
+    <<: *service
+    build: { context: ., args: { SERVICE: offer-service } }
+    environment: { <<: *env, PORT: "8002" }
     command: uvicorn main:app --host 0.0.0.0 --port 8002
+    healthcheck: *health
 
   assignment-service:
-    build:
-      context: .
-      args:
-        SERVICE: assignment-service
-    env_file: .env
+    <<: *service
+    build: { context: ., args: { SERVICE: assignment-service } }
     environment:
+      <<: *env
+      PORT: "8003"
       OFFER_URL: http://offer-service:8002
+      AUTH_URL: http://auth-service:8001
     command: uvicorn main:app --host 0.0.0.0 --port 8003
-    depends_on:
-      - offer-service
+    healthcheck: *health
 
   followup-service:
-    build:
-      context: .
-      args:
-        SERVICE: followup-service
-    env_file: .env
+    <<: *service
+    build: { context: ., args: { SERVICE: followup-service } }
     environment:
+      <<: *env
+      PORT: "8004"
       ASSIGNMENT_URL: http://assignment-service:8003
     command: uvicorn main:app --host 0.0.0.0 --port 8004
-    depends_on:
-      - assignment-service
+    healthcheck: *health
 
   grades-service:
-    build:
-      context: .
-      args:
-        SERVICE: grades-service
-    env_file: .env
+    <<: *service
+    build: { context: ., args: { SERVICE: grades-service } }
     environment:
+      <<: *env
+      PORT: "8005"
       AUTH_URL: http://auth-service:8001
     command: uvicorn main:app --host 0.0.0.0 --port 8005
-    depends_on:
-      - auth-service
+    healthcheck: *health
 
   wellbeing-service:
-    build:
-      context: .
-      args:
-        SERVICE: wellbeing-service
-    env_file: .env
+    <<: *service
+    build: { context: ., args: { SERVICE: wellbeing-service } }
     environment:
+      <<: *env
+      PORT: "8006"
       AUTH_URL: http://auth-service:8001
     command: uvicorn main:app --host 0.0.0.0 --port 8006
-    depends_on:
-      - auth-service
+    healthcheck: *health
 
   api-gateway:
-    build:
-      context: .
-      args:
-        SERVICE: api-gateway
-    env_file: .env
+    build: { context: ., args: { SERVICE: api-gateway } }
+    restart: unless-stopped
     environment:
+      PORT: "8000"
       AUTH_URL: http://auth-service:8001
       OFFER_URL: http://offer-service:8002
       ASSIGNMENT_URL: http://assignment-service:8003
@@ -79,10 +109,26 @@ services:
     command: uvicorn main:app --host 0.0.0.0 --port 8000
     ports:
       - "8000:8000"
+    healthcheck: *health
     depends_on:
-      - auth-service
-      - offer-service
-      - assignment-service
-      - followup-service
-      - grades-service
-      - wellbeing-service
+      auth-service: { condition: service_healthy }
+      offer-service: { condition: service_healthy }
+      assignment-service: { condition: service_healthy }
+      followup-service: { condition: service_healthy }
+      grades-service: { condition: service_healthy }
+      wellbeing-service: { condition: service_healthy }
+
+  ui:
+    build:
+      context: .
+      dockerfile: Dockerfile.ui
+    restart: unless-stopped
+    environment:
+      GATEWAY_URL: http://api-gateway:8000
+    ports:
+      - "8501:8501"
+    depends_on:
+      api-gateway: { condition: service_healthy }
+
+volumes:
+  mongo-data:

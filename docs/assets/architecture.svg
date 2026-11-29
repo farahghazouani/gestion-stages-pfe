@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="560" viewBox="0 0 1100 560" role="img" aria-label="Architecture animée : clients, API Gateway, 6 microservices, une base MongoDB par service">
+  <defs>
+    <style>
+      text{font-family:'Segoe UI',Inter,Helvetica,Arial,sans-serif}
+      .h{font-weight:700;font-size:15px;fill:#16263A}
+      .p{font-size:12px;fill:#5C6B7F}
+      .w{font-weight:700;font-size:16px;fill:#fff}
+      .wp{font-size:12px;fill:#CFE0F5}
+      .card{fill:#fff;stroke:#DCE3EC;stroke-width:1.5}
+      .link{fill:none;stroke:#B9C8DA;stroke-width:2;stroke-dasharray:6 6;animation:dash 1.2s linear infinite}
+      .link.int{stroke:#E0A458;stroke-dasharray:3 5}
+      @keyframes dash{to{stroke-dashoffset:-24}}
+      .pulse{animation:pulse 2.4s ease-out infinite;transform-origin:550px 150px}
+      @keyframes pulse{0%{opacity:.55;transform:scale(1)}100%{opacity:0;transform:scale(1.35)}}
+      .appear{opacity:0;animation:appear .6s ease forwards}
+      @keyframes appear{to{opacity:1}}
+    </style>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="140%">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#0E2A47" flood-opacity=".12"/>
+    </filter>
+  </defs>
+  <rect width="1100" height="560" rx="18" fill="#F2F5F9"/>
+
+  <!-- clients -->
+  <g class="appear" filter="url(#sh)">
+    <rect class="card" x="230" y="22" width="200" height="58" rx="12"/>
+    <text class="h" x="250" y="47">🖥️ Console Streamlit</text>
+    <text class="p" x="250" y="66">:8501 · 6 espaces par rôle</text>
+    <rect class="card" x="670" y="22" width="200" height="58" rx="12"/>
+    <text class="h" x="690" y="47">🧪 REST Client / Swagger</text>
+    <text class="p" x="690" y="66">tests.http · pytest</text>
+  </g>
+  <path class="link" d="M330 80 C330 110 520 105 530 122"/>
+  <path class="link" d="M770 80 C770 110 580 105 570 122"/>
+
+  <!-- gateway -->
+  <rect class="pulse" x="400" y="122" width="300" height="58" rx="14" fill="none" stroke="#2563B0" stroke-width="3"/>
+  <g filter="url(#sh)">
+    <rect x="400" y="122" width="300" height="58" rx="14" fill="#1D4F91"/>
+    <text class="w" x="430" y="148">🚪 API Gateway :8000</text>
+    <text class="wp" x="430" y="167">routage · X-Request-ID · /health · CORS</text>
+  </g>
+
+  <!-- services -->
+  <g id="svcs">
+    <g class="appear" style="animation-delay:.1s" filter="url(#sh)">
+      <rect class="card" x="20" y="270" width="160" height="70" rx="12" stroke="#2563B0"/>
+      <text class="h" x="36" y="298">🔐 auth</text><text class="p" x="36" y="318">:8001 · JWT, profils</text>
+    </g>
+    <g class="appear" style="animation-delay:.2s" filter="url(#sh)">
+      <rect class="card" x="200" y="270" width="160" height="70" rx="12" stroke="#B7791F"/>
+      <text class="h" x="216" y="298">💼 offer</text><text class="p" x="216" y="318">:8002 · offres</text>
+    </g>
+    <g class="appear" style="animation-delay:.3s" filter="url(#sh)">
+      <rect class="card" x="380" y="270" width="160" height="70" rx="12" stroke="#6D4AC4"/>
+      <text class="h" x="396" y="298">📨 assignment</text><text class="p" x="396" y="318">:8003 · affectations</text>
+    </g>
+    <g class="appear" style="animation-delay:.4s" filter="url(#sh)">
+      <rect class="card" x="560" y="270" width="160" height="70" rx="12" stroke="#6D4AC4"/>
+      <text class="h" x="576" y="298">📝 followup</text><text class="p" x="576" y="318">:8004 · journal</text>
+    </g>
+    <g class="appear" style="animation-delay:.5s" filter="url(#sh)">
+      <rect class="card" x="740" y="270" width="160" height="70" rx="12" stroke="#1F7A5A"/>
+      <text class="h" x="756" y="298">📊 grades</text><text class="p" x="756" y="318">:8005 · bulletins</text>
+    </g>
+    <g class="appear" style="animation-delay:.6s" filter="url(#sh)">
+      <rect class="card" x="920" y="270" width="160" height="70" rx="12" stroke="#C2415B"/>
+      <text class="h" x="936" y="298">💚 wellbeing</text><text class="p" x="936" y="318">:8006 · carnet santé</text>
+    </g>
+  </g>
+
+  <!-- gateway -> services -->
+  <path id="g1" class="link" d="M550 180 C550 230 100 220 100 270"/>
+  <path id="g2" class="link" d="M550 180 C550 230 280 225 280 270"/>
+  <path id="g3" class="link" d="M550 180 C550 230 460 230 460 270"/>
+  <path id="g4" class="link" d="M550 180 C550 230 640 230 640 270"/>
+  <path id="g5" class="link" d="M550 180 C550 230 820 225 820 270"/>
+  <path id="g6" class="link" d="M550 180 C550 230 1000 220 1000 270"/>
+
+  <!-- requêtes qui circulent -->
+  <g fill="#2563B0">
+    <circle r="5"><animateMotion dur="2.2s" repeatCount="indefinite"><mpath href="#g1"/></animateMotion></circle>
+    <circle r="5"><animateMotion dur="2.2s" begin=".6s" repeatCount="indefinite"><mpath href="#g2"/></animateMotion></circle>
+    <circle r="5"><animateMotion dur="2.2s" begin="1.1s" repeatCount="indefinite"><mpath href="#g3"/></animateMotion></circle>
+    <circle r="5"><animateMotion dur="2.2s" begin=".3s" repeatCount="indefinite"><mpath href="#g4"/></animateMotion></circle>
+    <circle r="5"><animateMotion dur="2.2s" begin="1.4s" repeatCount="indefinite"><mpath href="#g5"/></animateMotion></circle>
+    <circle r="5"><animateMotion dur="2.2s" begin=".9s" repeatCount="indefinite"><mpath href="#g6"/></animateMotion></circle>
+  </g>
+
+  <!-- appels internes (X-Service-Key) -->
+  <path id="i1" class="link int" d="M380 330 C340 360 320 360 280 340"/>
+  <path id="i2" class="link int" d="M560 330 C520 370 500 370 460 340"/>
+  <path id="i3" class="link int" d="M780 340 C700 420 180 420 120 340"/>
+  <path id="i4" class="link int" d="M960 340 C900 450 140 450 90 340"/>
+  <path id="i5" class="link int" d="M420 340 C380 395 180 395 150 340"/>
+  <g fill="#E07A2F">
+    <circle r="4"><animateMotion dur="1.8s" repeatCount="indefinite"><mpath href="#i1"/></animateMotion></circle>
+    <circle r="4"><animateMotion dur="1.8s" begin=".7s" repeatCount="indefinite"><mpath href="#i2"/></animateMotion></circle>
+    <circle r="4"><animateMotion dur="3s" begin=".4s" repeatCount="indefinite"><mpath href="#i3"/></animateMotion></circle>
+    <circle r="4"><animateMotion dur="3.4s" begin="1.2s" repeatCount="indefinite"><mpath href="#i4"/></animateMotion></circle>
+    <circle r="4"><animateMotion dur="2.2s" begin=".2s" repeatCount="indefinite"><mpath href="#i5"/></animateMotion></circle>
+  </g>
+
+  <!-- bases -->
+  <g fill="#13795B" opacity=".9">
+    <g transform="translate(70 470)"><ellipse cx="30" cy="0" rx="30" ry="8"/><rect y="0" width="60" height="34"/><ellipse cx="30" cy="34" rx="30" ry="8"/><ellipse cx="30" cy="0" rx="30" ry="8" fill="#3DD68C"/></g>
+    <g transform="translate(250 470)"><ellipse cx="30" cy="0" rx="30" ry="8"/><rect y="0" width="60" height="34"/><ellipse cx="30" cy="34" rx="30" ry="8"/><ellipse cx="30" cy="0" rx="30" ry="8" fill="#3DD68C"/></g>
+    <g transform="translate(430 470)"><ellipse cx="30" cy="0" rx="30" ry="8"/><rect y="0" width="60" height="34"/><ellipse cx="30" cy="34" rx="30" ry="8"/><ellipse cx="30" cy="0" rx="30" ry="8" fill="#3DD68C"/></g>
+    <g transform="translate(610 470)"><ellipse cx="30" cy="0" rx="30" ry="8"/><rect y="0" width="60" height="34"/><ellipse cx="30" cy="34" rx="30" ry="8"/><ellipse cx="30" cy="0" rx="30" ry="8" fill="#3DD68C"/></g>
+    <g transform="translate(790 470)"><ellipse cx="30" cy="0" rx="30" ry="8"/><rect y="0" width="60" height="34"/><ellipse cx="30" cy="34" rx="30" ry="8"/><ellipse cx="30" cy="0" rx="30" ry="8" fill="#3DD68C"/></g>
+    <g transform="translate(970 470)"><ellipse cx="30" cy="0" rx="30" ry="8"/><rect y="0" width="60" height="34"/><ellipse cx="30" cy="34" rx="30" ry="8"/><ellipse cx="30" cy="0" rx="30" ry="8" fill="#3DD68C"/></g>
+  </g>
+  <g stroke="#9FB3C8" stroke-width="2" stroke-dasharray="2 4">
+    <line x1="100" y1="340" x2="100" y2="462"/><line x1="280" y1="340" x2="280" y2="462"/>
+    <line x1="460" y1="340" x2="460" y2="462"/><line x1="640" y1="340" x2="640" y2="462"/>
+    <line x1="820" y1="340" x2="820" y2="462"/><line x1="1000" y1="340" x2="1000" y2="462"/>
+  </g>
+  <g class="p" text-anchor="middle">
+    <text x="100" y="530">stages_auth</text><text x="280" y="530">stages_offers</text>
+    <text x="460" y="530">stages_assignments</text><text x="640" y="530">stages_followups</text>
+    <text x="820" y="530">stages_grades</text><text x="1000" y="530">stages_wellbeing</text>
+  </g>
+
+  <!-- légende -->
+  <g transform="translate(24 30)">
+    <circle cx="6" cy="0" r="5" fill="#2563B0"/><text class="p" x="18" y="4">requête client (JWT)</text>
+    <circle cx="6" cy="22" r="4" fill="#E07A2F"/><text class="p" x="18" y="26">appel interne (X-Service-Key)</text>
+    <rect x="0" y="40" width="12" height="10" rx="2" fill="#13795B"/><text class="p" x="18" y="49">une base par service</text>
+  </g>
+</svg>

@@ -351,3 +351,44 @@ Authorization: Bearer {{tTeacher}}
 ### G18. L'admin supprime une matière qui a des notes : 409
 DELETE {{gw}}/grades/subjects/6afd9c0ca17b71fb413283ec
 Authorization: Bearer {{tAdmin}}
+
+### ================= Nouveautés =================
+
+### État de tous les microservices (via la gateway)
+GET {{gw}}/health
+
+### Profil et compétences de l'étudiant (utilisés pour la recommandation d'offres)
+PUT {{gw}}/auth/profile
+Authorization: Bearer {{tStudent}}
+Content-Type: application/json
+
+{"skills":["Python","Docker","SQL"],"bio":"Étudiant IDL"}
+
+### Recherche partielle et filtre par mode de travail
+GET {{gw}}/offers?q=micro&work_mode=hybride
+Authorization: Bearer {{tStudent}}
+
+### Toutes les offres de l'entreprise (tous statuts)
+GET {{gw}}/offers/mine
+Authorization: Bearer {{tCompany}}
+
+### Fermer une offre
+PATCH {{gw}}/offers/{{createOffer.response.body.id}}/status
+Authorization: Bearer {{tCompany}}
+Content-Type: application/json
+
+{"status":"closed"}
+
+### Annuaire des étudiants (enseignant, santé, encadrant, admin)
+GET {{gw}}/auth/students?q=etu
+Authorization: Bearer {{tAdmin}}
+
+### Bien-être : rattraper le check-in d'hier
+POST {{gw}}/wellbeing/checkins
+Authorization: Bearer {{tStudent}}
+Content-Type: application/json
+
+{"mood":4,"stress":2,"sleep_hours":7.5,"days_ago":1}
+
+### Route interne : doit répondre 404 via la gateway
+GET {{gw}}/auth/internal/users/123

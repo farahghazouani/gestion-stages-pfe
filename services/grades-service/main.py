@@ -7,7 +7,7 @@ from fastapi import FastAPI, Depends, HTTPException
 from pydantic import BaseModel, Field
 from pymongo.errors import DuplicateKeyError
 
-from db import db, to_out, oid
+from db import db, to_out, oid, health
 from security import current_user, require_role
 
 AUTH_URL = os.getenv("AUTH_URL", "http://localhost:8001")
@@ -17,7 +17,7 @@ grades = db["grades"]
 subjects.create_index("code", unique=True)
 grades.create_index([("student_id", 1), ("subject_id", 1)])
 
-app = FastAPI(title="Grades Service")
+app = FastAPI(title="Grades Service", description="Matières, notes, statistiques et bulletins.")
 
 
 def now():
@@ -25,8 +25,8 @@ def now():
 
 
 class SubjectIn(BaseModel):
-    code: str
-    name: str
+    code: str = Field(min_length=2, max_length=20)
+    name: str = Field(min_length=2, max_length=120)
     coefficient: float = Field(gt=0, le=10)
     semester: str
 
@@ -36,7 +36,7 @@ class GradeIn(BaseModel):
     subject_id: str
     kind: Literal["ds", "tp", "examen", "projet", "stage", "pfe"]
     value: float = Field(ge=0, le=20)
-    comment: str = ""
+    comment: str = Field(default="", max_length=500)
 
 
 class GradeUpdate(BaseModel):
@@ -72,10 +72,15 @@ def get_editable(grade_id: str, user: dict) -> dict:
     return g
 
 
+@app.get("/health")
+def get_health():
+    return health("grades-service")
+
+
 # ---------- Matières ----------
 @app.post("/grades/subjects", status_code=201)
 def create_subject(data: SubjectIn, user: dict = Depends(require_role("teacher", "admin"))):
-    doc = data.model_dump() | {"created_by": user["sub"], "created_at": now()}
+    doc = data.model_dump() | {"code": data.code.strip().upper(),"created_by": user["sub"], "created_at": now()}
     try:
         subjects.insert_one(doc)
     except DuplicateKeyError:
@@ -89,19 +94,27 @@ def list_subjects(semester: Optional[str] = None, user: dict = Depends(current_u
     return [to_out(s) for s in subjects.find(f).sort("code", 1)]
 
 
+BUCKETS = [("0-5", 0, 5), ("5-10", 5, 10), ("10-12", 10, 12),
+           ("12-14", 12, 14), ("14-16", 14, 16), ("16-20", 16, 20.01)]
+
+
 @app.get("/grades/subjects/{subject_id}/stats")
 def subject_stats(subject_id: str, user: dict = Depends(require_role("teacher", "admin"))):
-    get_subject(subject_id)
-    res = list(grades.aggregate([
-        {"$match": {"subject_id": subject_id}},
-        {"$group": {"_id": None, "count": {"$sum": 1}, "average": {"$avg": "$value"},
-                    "min": {"$min": "$value"}, "max": {"$max": "$value"}}},
-    ]))
-    if not res:
-        return {"count": 0}
-    r = res[0]
-    return {"count": r["count"], "average": round(r["average"], 2),
-            "min": r["min"], "max": r["max"]}
+    """Statistiques d'une matière : moyenne, médiane, taux de réussite et distribution."""
+    s = get_subject(subject_id)
+    vals = sorted(g["value"] for g in grades.find({"subject_id": subject_id}))
+    if not vals:
+        return {"subject_code": s["code"], "count": 0}
+    n = len(vals)
+    median = vals[n // 2] if n % 2 else (vals[n // 2 - 1] + vals[n // 2]) / 2
+    return {
+        "subject_code": s["code"], "count": n,
+        "average": round(sum(vals) / n, 2), "median": round(median, 2),
+        "min": vals[0], "max": vals[-1],
+        "pass_rate": round(100 * sum(v >= 10 for v in vals) / n, 1),
+        "distribution": [{"range": label, "count": sum(lo <= v < hi for v in vals)}
+                         for label, lo, hi in BUCKETS],
+    }
 
 
 @app.delete("/grades/subjects/{subject_id}", status_code=204)
@@ -129,8 +142,10 @@ def add_grade(data: GradeIn, user: dict = Depends(require_role("teacher", "admin
 
 @app.get("/grades")
 def list_grades(student_id: Optional[str] = None, subject_id: Optional[str] = None,
-                user: dict = Depends(require_role("teacher", "admin"))):
+                mine: bool = False, user: dict = Depends(require_role("teacher", "admin"))):
     f: dict = {}
+    if mine:
+        f["teacher_id"] = user["sub"]
     if student_id:
         f["student_id"] = student_id
     if subject_id:
@@ -173,23 +188,47 @@ def mention(avg: float) -> str:
     return "Ajourné"
 
 
-def build_report(student_id: str, semester: Optional[str] = None) -> dict:
-    values: dict = {}
-    for g in grades.find({"student_id": student_id}):
-        values.setdefault(g["subject_id"], []).append(g["value"])
+def subject_lines(values: dict, semester: Optional[str]) -> list:
     f = {"semester": semester} if semester else {}
     lines = []
     for s in subjects.find(f).sort("code", 1):
         vals = values.get(str(s["_id"]))
         if vals:
+            avg = round(sum(vals) / len(vals), 2)
             lines.append({"subject_code": s["code"], "subject_name": s["name"],
                           "semester": s["semester"], "coefficient": s["coefficient"],
-                          "grades_count": len(vals), "average": round(sum(vals) / len(vals), 2)})
+                          "grades_count": len(vals), "average": avg, "validated": avg >= 10})
+    return lines
+
+
+def weighted(lines: list) -> Optional[float]:
     total = sum(l["coefficient"] for l in lines)
-    overall = round(sum(l["average"] * l["coefficient"] for l in lines) / total, 2) if total else None
+    return round(sum(l["average"] * l["coefficient"] for l in lines) / total, 2) if total else None
+
+
+def all_values() -> dict:
+    """{student_id: {subject_id: [notes]}} pour tout le monde (calcul du rang)."""
+    out: dict = {}
+    for g in grades.find({}, {"student_id": 1, "subject_id": 1, "value": 1}):
+        out.setdefault(g["student_id"], {}).setdefault(g["subject_id"], []).append(g["value"])
+    return out
+
+
+def build_report(student_id: str, semester: Optional[str] = None) -> dict:
+    everyone = all_values()
+    lines = subject_lines(everyone.get(student_id, {}), semester)
+    overall = weighted(lines)
+    rank = class_size = None
+    if overall is not None:
+        averages = [a for a in (weighted(subject_lines(v, semester)) for v in everyone.values())
+                    if a is not None]
+        class_size = len(averages)
+        rank = 1 + sum(a > overall for a in averages)
     return {"student_id": student_id, "semester": semester, "subjects": lines,
             "overall_average": overall,
             "mention": mention(overall) if overall is not None else None,
+            "validated_subjects": sum(l["validated"] for l in lines),
+            "rank": rank, "class_size": class_size,
             "generated_at": now()}
 
 

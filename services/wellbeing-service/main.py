@@ -6,7 +6,7 @@ import httpx
 from fastapi import FastAPI, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from db import db, to_out
+from db import db, to_out, health
 from security import current_user, require_role
 
 AUTH_URL = os.getenv("AUTH_URL", "http://localhost:8001")
@@ -21,7 +21,7 @@ checkins.create_index([("student_id", 1), ("created_at", -1)])
 records.create_index("student_id", unique=True)
 consultations.create_index([("student_id", 1), ("created_at", -1)])
 
-app = FastAPI(title="Wellbeing Service")
+app = FastAPI(title="Wellbeing Service", description="Check-ins de bien-être et carnet de santé (données fictives).")
 
 
 def now():
@@ -33,6 +33,8 @@ class CheckinIn(BaseModel):
     stress: int = Field(ge=1, le=5)
     sleep_hours: float = Field(ge=0, le=24)
     note: str = Field(default="", max_length=300)
+    # rattraper un check-in oublié : jusqu'à 7 jours en arrière
+    days_ago: int = Field(default=0, ge=0, le=7)
 
 
 class EmergencyContact(BaseModel):
@@ -48,8 +50,8 @@ class RecordIn(BaseModel):
 
 
 class ConsultationIn(BaseModel):
-    reason: str
-    note: str = ""
+    reason: str = Field(min_length=2, max_length=200)
+    note: str = Field(default="", max_length=2000)
     follow_up: bool = False
 
 
@@ -78,10 +80,49 @@ def read_record(student_id: str) -> dict:
     return {"record": to_out(rec) if rec else None, "consultations": cons, "notice": NOTICE}
 
 
+@app.get("/health")
+def get_health():
+    return health("wellbeing-service")
+
+
+def day(d: datetime) -> str:
+    return d.strftime("%Y-%m-%d")
+
+
+def streak(items: list) -> int:
+    """Nombre de jours consécutifs (jusqu'à aujourd'hui ou hier) avec au moins un check-in."""
+    days = {day(i["created_at"]) for i in items}
+    cur = now()
+    if day(cur) not in days:
+        cur -= timedelta(days=1)
+    n = 0
+    while day(cur) in days:
+        n += 1
+        cur -= timedelta(days=1)
+    return n
+
+
+def daily_trend(items: list) -> list:
+    by_day: dict = {}
+    for i in items:
+        by_day.setdefault(day(i["created_at"]), []).append(i)
+    return [{"day": d, "mood": round(sum(x["mood"] for x in v) / len(v), 2),
+             "stress": round(sum(x["stress"] for x in v) / len(v), 2),
+             "sleep_hours": round(sum(x["sleep_hours"] for x in v) / len(v), 2)}
+            for d, v in sorted(by_day.items())]
+
+
+def needs_attention(items: list) -> bool:
+    last3 = items[:3]
+    return len(last3) == 3 and (
+        sum(i["mood"] for i in last3) / 3 <= 2 or sum(i["stress"] for i in last3) / 3 >= 4)
+
+
 # ---------- Bien-être (étudiant) ----------
 @app.post("/wellbeing/checkins", status_code=201)
 def add_checkin(data: CheckinIn, user: dict = Depends(require_role("student"))):
-    doc = data.model_dump() | {"student_id": user["sub"], "created_at": now()}
+    doc = data.model_dump(exclude={"days_ago"}) | {
+        "student_id": user["sub"], "created_at": now() - timedelta(days=data.days_ago)}
     checkins.insert_one(doc)
     return to_out(doc)
 
@@ -101,15 +142,15 @@ def my_summary(user: dict = Depends(require_role("student"))):
     if not items:
         return {"count": 0, "period_days": 30, "notice": NOTICE}
     n = len(items)
-    last3 = items[:3]
-    attention = len(last3) == 3 and (
-        sum(i["mood"] for i in last3) / 3 <= 2 or sum(i["stress"] for i in last3) / 3 >= 4)
+    attention = needs_attention(items)
     return {
         "count": n, "period_days": 30,
         "avg_mood": round(sum(i["mood"] for i in items) / n, 2),
         "avg_stress": round(sum(i["stress"] for i in items) / n, 2),
         "avg_sleep_hours": round(sum(i["sleep_hours"] for i in items) / n, 2),
         "attention": attention,
+        "streak_days": streak(items),
+        "trend": daily_trend(items),
         "message": ("Les derniers check-ins sont difficiles : pensez à contacter "
                     "le service de santé universitaire.") if attention else "Rien de particulier.",
         "notice": NOTICE,
@@ -158,16 +199,22 @@ def add_consultation(student_id: str, data: ConsultationIn,
 # ---------- Statistiques anonymisées ----------
 @app.get("/wellbeing/stats")
 def stats(user: dict = Depends(require_role("health_staff", "admin"))):
+    """Statistiques sur 30 jours, sans aucun identifiant d'étudiant."""
     since = now() - timedelta(days=30)
-    res = list(checkins.aggregate([
-        {"$match": {"created_at": {"$gte": since}}},
-        {"$group": {"_id": None, "checkins": {"$sum": 1},
-                    "students": {"$addToSet": "$student_id"},
-                    "avg_mood": {"$avg": "$mood"}, "avg_stress": {"$avg": "$stress"}}},
-    ]))
-    if not res:
+    items = list(checkins.find({"created_at": {"$gte": since}}).sort("created_at", -1))
+    if not items:
         return {"checkins": 0, "notice": NOTICE}
-    r = res[0]
-    return {"period_days": 30, "checkins": r["checkins"], "students": len(r["students"]),
-            "avg_mood": round(r["avg_mood"], 2), "avg_stress": round(r["avg_stress"], 2),
+    per_student: dict = {}
+    for i in items:
+        per_student.setdefault(i["student_id"], []).append(i)
+    n = len(items)
+    return {"period_days": 30, "checkins": n, "students": len(per_student),
+            "avg_mood": round(sum(i["mood"] for i in items) / n, 2),
+            "avg_stress": round(sum(i["stress"] for i in items) / n, 2),
+            "avg_sleep_hours": round(sum(i["sleep_hours"] for i in items) / n, 2),
+            # nombre d'étudiants dont les 3 derniers check-ins sont difficiles (pas qui)
+            "students_attention": sum(needs_attention(v) for v in per_student.values()),
+            "mood_distribution": [{"mood": m, "count": sum(i["mood"] == m for i in items)}
+                                  for m in range(1, 6)],
+            "trend": [{k: v for k, v in t.items() if k != "sleep_hours"} for t in daily_trend(items)],
             "notice": NOTICE}

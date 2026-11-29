@@ -1,6 +1,8 @@
-.venv
-.env
 .git
-**/__pycache__
-docs
-*.http
+.env
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+docs/demo
+tests
